@@ -1750,6 +1750,93 @@ and plotting transformation. Exact relativistic parallel/total thermal quantitie
 and firehose, mean energy, published spectrum conversion, fitting/break energies,
 and publication-specific flux identity remain scientifically blocked or deferred.
 
+## KGlobal Next / GPU roadmap
+
+`kglobal-analysis` currently targets the validated KGlobal output formats
+documented in this repository. **Support for KGlobal Next is planned but is not
+yet part of the public analysis contract.** The intention is to extend this
+package into a common high-level scientific analysis layer for legacy/current
+KGlobal and KGlobal Next, rather than create a separate, incompatible ecosystem.
+
+KGlobal Next is a GPU-native, performance-portable reimplementation of KGlobal
+under development using C++20 and Kokkos. Its design targets large-scale
+accelerator execution, multi-GPU scalability, natural 3-D extension, and future
+multi-species plasma modeling; these are development directions, not claims of
+completed solver or analysis capabilities.
+
+The intended relationship is:
+
+```text
+Legacy / current KGlobal            KGlobal Next
+           |                             |
+     existing readers          future validated adapters
+           |                             |
+           +--------------+--------------+
+                          v
+                  kglobal-analysis
+             shared scientific analysis API
+```
+
+Different producers may use different storage formats while sharing scientific
+quantities, provenance, plotting, workflows, and validation concepts wherever
+scientific semantics are genuinely equivalent. The long-term objective is a
+consistent Python interface to scientific quantities across both producers.
+Scientifically explicit compatibility is the goal; storage compatibility is not.
+KGlobal Next should not be constrained by historical file-format quirks.
+
+### Planned analysis directions
+
+All directions below are **planned/deferred**, not implemented KGlobal Next
+features or a frozen output specification:
+
+- **Native output readers/adapters.** Read KGlobal Next output directly rather
+  than require historical binary movie files. A scalable modern output format
+  remains under evaluation; no production format or backend is committed here.
+- **Shared scientific semantics.** Reuse or extend named physical quantities,
+  explicit provenance, time-aware datasets, validated particle moments, normalized
+  units, geometry metadata, magnetic diagnostics, and derived quantities where
+  scientifically valid. Legacy storage names need not survive, and mappings must
+  remain source- and metadata-validated rather than assume one-to-one variables.
+- **Native 3-D analysis.** Represent genuine 3-D field datasets rather than treat
+  a volume as independent 2-D slices. Potential capabilities include explicit
+  slices and projections, 3-D particle/moment analysis, volume diagnostics,
+  genuine 3-D magnetic geometry, and field-line or trajectory analysis where
+  independently validated. Existing synthetic volume decoding does not establish
+  these scientific capabilities.
+- **Multi-species extensibility.** Represent species explicitly through metadata
+  rather than filename conventions or an assumption that every positive species
+  is simply “ion”. KGlobal Next currently uses explicit proton semantics where
+  appropriate, with normalized proton mass `m_p = 1`. Future interfaces should
+  accommodate multiple species; arbitrary multi-species analysis is not currently
+  implemented, and the existing legacy species contract remains unchanged.
+- **Structured simulation-analysis metadata.** Aim for producer metadata covering
+  simulation dimensions, grid geometry, physical/code normalization, species
+  properties, actual simulation time, schema/version, model configuration,
+  producer version, precision, and relevant physics flags. This should reduce
+  reconstruction of scientific meaning through legacy source archaeology; it is
+  a design direction, not a finalized file-format specification.
+- **Large-scale, lazy analysis.** Build on the existing xarray/Dask model while
+  preserving lazy time-series access, bounded reads, strict alignment, explicit
+  provenance, and no silent time or coordinate interpolation. I/O implementation
+  and task granularity may evolve substantially for much larger 3-D datasets.
+
+Existing quantity definitions will only be reused when KGlobal Next producer
+semantics have been independently verified. Similar variable names alone will
+not be treated as evidence of scientific equivalence.
+
+### Current status
+
+| Capability | Status |
+|---|---|
+| Legacy/current KGlobal movie analysis | Implemented for documented formats; real-data validation remains 2D |
+| Reduced legacy diagnostics | Implemented within documented estimator/distribution contracts |
+| xarray / Dask workflows | Implemented with bounded whole-frame reads |
+| Derived particle quantities | Implemented within documented semantic and validation limits |
+| KGlobal Next output reader/adapter | Planned |
+| Native 3-D KGlobal Next scientific analysis | Planned |
+| Multi-species KGlobal Next analysis | Planned |
+| KGlobal Next production file-format contract | Not yet frozen |
+
 ## License
 
 This repository and the kglobal-analysis package are released under the
