@@ -147,7 +147,9 @@ def _solution(data, geometry, *, diagnostics=False):
                  invalid_policy='any nonfinite Bx/By sample invalidates the entire event to NaN')
     total = total.transpose(*bx.dims).rename('psi')
     if isinstance(geometry, PeriodicNodalGeometry):
-        total = total.assign_coords(mean_bx=mx, mean_by=my)
+        # Older xarray versions can drop coordinate attrs during arithmetic.
+        # The projection preserves the validated grid, including its units.
+        total = total.assign_coords(x=bx.x, y=bx.y, mean_bx=mx, mean_by=my)
     total.attrs = attrs
     return total, periodic, mx, my, bx, by, valid, null
 

@@ -55,8 +55,10 @@ import does not import Matplotlib or inspect a case.
 
 Particle and fluid populations are distinct. Exact parallel/total thermal
 quantities and firehose require nonrelativistic semantics; exact relativistic
-thermal recovery is unavailable. Verified geometry/psi is periodic 2D
-`initrecon` or `initreconuneven`; synthetic volume decoding does not validate real 3D producers.
+thermal recovery is unavailable. Magnetic flux is verified for periodic 2D
+legacy movie cell centers (`initrecon` or `initreconuneven`) and for the
+two [experimental KGlobal Next nodal layouts](#experimental-kglobal-next-snapshots).
+Synthetic volume decoding does not validate real 3D producers.
 Mean-energy reconstruction, published dN/dW conversion and fitting are unavailable.
 Exact paper-panel reproduction requires the exact data and scientific provenance.
 
@@ -1792,9 +1794,9 @@ and publication-specific flux identity remain scientifically blocked or deferred
 
 ## KGlobal Next / GPU roadmap
 
-`kglobal-analysis` currently targets the validated KGlobal output formats
-documented in this repository. **Support for KGlobal Next is planned but is not
-yet part of the public analysis contract.** The intention is to extend this
+`kglobal-analysis` supports the validated KGlobal output formats documented here
+and two [experimental KGlobal Next snapshot layouts](#experimental-kglobal-next-snapshots).
+The intention is to extend this
 package into a common high-level scientific analysis layer for legacy/current
 KGlobal and KGlobal Next, rather than create a separate, incompatible ecosystem.
 
@@ -1809,7 +1811,7 @@ The intended relationship is:
 ```text
 Legacy / current KGlobal            KGlobal Next
            |                             |
-     existing readers          future validated adapters
+     existing readers          experimental snapshot readers
            |                             |
            +--------------+--------------+
                           v
@@ -1826,12 +1828,12 @@ KGlobal Next should not be constrained by historical file-format quirks.
 
 ### Planned analysis directions
 
-All directions below are **planned/deferred**, not implemented KGlobal Next
-features or a frozen output specification:
+Beyond the experimental snapshot layouts below, these directions remain
+planned or deferred:
 
-- **Native output readers/adapters.** Read KGlobal Next output directly rather
-  than require historical binary movie files. A scalable modern output format
-  remains under evaluation; no production format or backend is committed here.
+- **Broader native output support.** Extend direct reading beyond the two audited
+  snapshot layouts. A scalable production format and backend remain under
+  evaluation.
 - **Shared scientific semantics.** Reuse or extend named physical quantities,
   explicit provenance, time-aware datasets, validated particle moments, normalized
   units, geometry metadata, magnetic diagnostics, and derived quantities where
@@ -1872,7 +1874,7 @@ not be treated as evidence of scientific equivalence.
 | Reduced legacy diagnostics | Implemented within documented estimator/distribution contracts |
 | xarray / Dask workflows | Implemented with bounded whole-frame reads |
 | Derived particle quantities | Implemented within documented semantic and validation limits |
-| KGlobal Next output reader/adapter | Planned |
+| KGlobal Next output reader/adapter | Experimental single-rank and distributed periodic 2-D snapshots |
 | Native 3-D KGlobal Next scientific analysis | Planned |
 | Multi-species KGlobal Next analysis | Planned |
 | KGlobal Next production file-format contract | Not yet frozen |
@@ -1891,7 +1893,8 @@ periodic 2-D nodal snapshots, including its zero-time MPI preflight variant.
 The snapshot directory must contain `state.json`, `grid.f64` (8 lanes), and
 `products.f64` (130 lanes). Both binary files are little-endian binary64,
 field-major with x fastest, and contain the full owned grid without ghosts.
-This reader rejects distributed, 3-D, nonperiodic, and incompatible layouts.
+This single-rank layout rejects distributed, 3-D, nonperiodic, and incompatible
+snapshots. Use the separate distributed layout below for the audited 33-lane writer.
 
 `layout=` explicitly declares the writer contract. Supply that identity only
 when supported by producer evidence. These native files carry no layout magic,
@@ -1928,3 +1931,57 @@ as coordinates. The plotted total is the zero-mean periodic solution plus
 nonperiodic with a nonzero mean field. `magnetic_flux_diagnostics` differentiates
 only the periodic part, then adds the mean field analytically to compute
 reconstructed B and the residual.
+
+### Distributed 33-lane snapshots
+
+For the audited distributed CUDA comparison writer, pass the **run results
+directory**, an arm (`baseline` or `candidate`), and an accepted step:
+
+```python
+from kglobal_analysis.next_snapshot import DISTRIBUTED_NODE_F64_33_V1, read_next_snapshot
+from kglobal_analysis.geometry import PeriodicNodalGeometry
+from kglobal_analysis.flux import magnetic_flux_2d
+from kglobal_analysis.plotting import plot_scalar_map
+
+ds = read_next_snapshot("path/to/results", layout=DISTRIBUTED_NODE_F64_33_V1,
+                        arm="candidate", step=105)
+psi = magnetic_flux_2d(ds, geometry=PeriodicNodalGeometry.from_dataset(ds))
+plot_scalar_map(ds.proton_particle_density, horizontal="x", vertical="y",
+                contours=psi).figure.savefig("proton-density-flux.png")
+```
+
+This separate layout supports the comparison writer's periodic 2-D nodal
+domain with lengths `(2π, π, 1)` in code units. It requires
+`configuration.json`, `schema.json`, and `output_sha256.txt` at the results
+root. Each rank in the selected arm needs `state-STEP.txt`, `state-STEP.bin`,
+`identity.txt`, and `accepted.csv`. The reader verifies metadata hashes and
+uses the recorded global offsets and owned shapes, checked against the run's
+MPI decomposition, to establish exactly one owner per node. The original
+binary files contain 33 little-endian binary64 lanes with x fastest and no
+ghosts. Only lanes 0 (Bx), 1 (By), and 11 (CIC-deposited proton particle
+number density) are decoded. Lane 28 (native `J_z`) can be used for independent
+validation of the assembled field against the writer's centered curl.
+
+Step and physical time come from the sidecars and accepted ledgers. Older
+sidecars omit the state revision, which the reader reports as unrecorded.
+Producer digests and Git identity can be supplied from verified run records.
+The layout declaration is separate from those identities.
+
+Keep each original run directory intact. The reader verifies metadata,
+payload membership in the manifest, and exact file sizes. It does not hash
+all 33 lanes during normal analysis. The raw payload carries no arm or step,
+so a same-size binary substituted at the expected path can only be detected
+by a separate payload checksum verification.
+
+There is no package API for full-file verification. For a complete retained run,
+use the original checksum manifest from a trusted copy. On systems with GNU
+coreutils, run the following from the results directory:
+
+```sh
+cd /path/to/results
+sha256sum --check /path/to/trusted/output_sha256.txt
+```
+
+This reads every listed file in full and fails if a file is missing or its
+digest differs. A manifest regenerated after the files were copied cannot
+establish that the copies match the originals.
