@@ -4,7 +4,7 @@ from copy import deepcopy
 import numpy as np
 import xarray as xr
 
-from .geometry import GeometryError, MovieGeometry, attach_movie_geometry, _equal
+from .geometry import GeometryError, MovieGeometry, PeriodicNodalGeometry, _attach_geometry, _equal
 
 
 class FluxError(ValueError):
@@ -15,7 +15,9 @@ def _inputs(data, geometry):
     if not isinstance(data, xr.Dataset) or not {'bx', 'by'} <= set(data.data_vars):
         raise FluxError('Supply a strictly aligned Dataset containing bx and by')
     # Inspect only participating fields, not Bz or other sample arrays.
-    ds = attach_movie_geometry(data[['bx', 'by']], geometry)
+    if not isinstance(geometry, (MovieGeometry, PeriodicNodalGeometry)):
+        raise GeometryError('Supply an explicit MovieGeometry or PeriodicNodalGeometry')
+    ds = _attach_geometry(data[['bx', 'by']], geometry)
     bx, by = ds.bx, ds.by
     if bx.dims != by.dims or set(bx.dims) not in ({'x', 'y'}, {'time', 'x', 'y'}):
         raise FluxError('Bx/By must have identical ordered x/y or time/x/y dimensions')
@@ -144,21 +146,25 @@ def _solution(data, geometry, *, diagnostics=False):
                  null_mode_policy='zero psi coefficients at joint zero/Nyquist derivative modes',
                  invalid_policy='any nonfinite Bx/By sample invalidates the entire event to NaN')
     total = total.transpose(*bx.dims).rename('psi')
+    if isinstance(geometry, PeriodicNodalGeometry):
+        total = total.assign_coords(mean_bx=mx, mean_by=my)
     total.attrs = attrs
     return total, periodic, mx, my, bx, by, valid, null
 
 
-def magnetic_flux_2d(data: xr.Dataset, *, geometry: MovieGeometry) -> xr.DataArray:
+def magnetic_flux_2d(data: xr.Dataset, *, geometry: MovieGeometry | PeriodicNodalGeometry) -> xr.DataArray:
     """Reconstruct 2D psi lazily from exactly aligned bx/by, ignoring bz.
 
     Full x/y planes are necessary. Lazy time chunks must each contain one event;
     spatial chunks are combined lazily. No computation/persistence is requested.
     Mean in-plane B gives a nonperiodic linear term in the total flux function.
+    With nodal geometry, the returned mean_bx and mean_by coordinates retain
+    the means separately from the plotted total.
     """
     return _solution(data, geometry)[0]
 
 
-def magnetic_flux_diagnostics(data: xr.Dataset, *, geometry: MovieGeometry) -> xr.Dataset:
+def magnetic_flux_diagnostics(data: xr.Dataset, *, geometry: MovieGeometry | PeriodicNodalGeometry) -> xr.Dataset:
     """Lazy psi, projected B, input-minus-projection residuals and divergences.
 
     Derivatives act on psi_periodic; mean B is added analytically, avoiding a

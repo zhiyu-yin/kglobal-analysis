@@ -1882,3 +1882,49 @@ not be treated as evidence of scientific equivalence.
 This repository and the kglobal-analysis package are released under the
 [MIT License](LICENSE). This license does not apply to external KGlobal
 simulation/core code or other upstream, legacy, or private materials.
+
+## Experimental KGlobal Next snapshots
+
+The native reader is separate from `KGlobalCase` and its legacy movie loader.
+Use it for the audited CUDA diagnostic writer's accepted, single-rank,
+periodic 2-D nodal snapshots, including its zero-time MPI preflight variant.
+The snapshot directory must contain `state.json`, `grid.f64` (8 lanes), and
+`products.f64` (130 lanes). Both binary files are little-endian binary64,
+field-major with x fastest, and contain the full owned grid without ghosts.
+This reader rejects distributed, 3-D, nonperiodic, and incompatible layouts.
+
+`layout=` explicitly declares the writer contract. Supply that identity only
+when supported by producer evidence. These native files carry no layout magic,
+so the reader cannot establish which program wrote them. Optional
+`source_manifest_sha256`, `executable_sha256`, and `producer_git_revision`
+arguments retain identities from run records. The Git revision defaults to
+`unknown`. These producer identities are independent of per-file data hashes.
+Verify event checksums separately when available.
+
+```python
+from kglobal_analysis.next_snapshot import PERIODIC_NODE_F64_V1, read_next_snapshot
+from kglobal_analysis.geometry import PeriodicNodalGeometry
+from kglobal_analysis.flux import magnetic_flux_2d
+from kglobal_analysis.plotting import plot_scalar_map
+
+snapshot = read_next_snapshot("path/to/snapshot", layout=PERIODIC_NODE_F64_V1)
+psi = magnetic_flux_2d(snapshot, geometry=PeriodicNodalGeometry.from_dataset(snapshot))
+view = plot_scalar_map(snapshot.proton_particle_density, horizontal="x", vertical="y",
+                       contours=psi, colorbar_label="Proton particle number density (code units)")
+view.figure.savefig("proton-density-flux.png")
+```
+
+The reader returns one eager Dataset with `(x, y)` fields, scalar physical
+`time` and `accepted_step` coordinates, and periodic nodes at `i*dx, j*dy`.
+It reads Bx and By from grid lanes 5 and 6, and proton particle number density
+from product lane 0 (zero-based). Density represents the sum of proton
+particle weights times their CIC shape factors divided by mesh cell volume.
+The reader applies no rescaling. Legacy movie cell centers remain unchanged.
+
+Flux uses periodic centered differences with `Bx = D_y psi` and
+`By = -D_x psi`. The returned nodal flux carries `mean_bx` and `mean_by`
+as coordinates. The plotted total is the zero-mean periodic solution plus
+`mean_bx * (y - mean(y)) - mean_by * (x - mean(x))`. The total is generally
+nonperiodic with a nonzero mean field. `magnetic_flux_diagnostics` differentiates
+only the periodic part, then adds the mean field analytically to compute
+reconstructed B and the residual.

@@ -152,6 +152,65 @@ class MovieGeometry:
                     geometry_provenance=self.parameter_source)
 
 
+@dataclass(frozen=True)
+class PeriodicNodalGeometry:
+    """Uniform 2-D periodic nodes at i*dx and j*dy, with no repeated endpoint."""
+
+    Nx: int
+    Ny: int
+    lx: float
+    ly: float
+
+    def __post_init__(self):
+        if any(type(n) is not int or n < 3 for n in (self.Nx, self.Ny)):
+            raise GeometryError('Periodic nodal geometry requires integer Nx and Ny >= 3')
+        for length, size in ((self.lx, self.Nx), (self.ly, self.Ny)):
+            if (type(length) not in (int, float) or not math.isfinite(length)
+                    or length <= 0 or length / size <= 0):
+                raise GeometryError('Periodic nodal geometry requires positive finite lengths and spacing')
+
+    @classmethod
+    def from_dataset(cls, data: xr.Dataset) -> 'PeriodicNodalGeometry':
+        """Resolve a declared nodal grid and check its coordinates and field metadata."""
+        if not isinstance(data, xr.Dataset) or data.attrs.get('geometry_profile') != 'periodic-nodal-2d-v1':
+            raise GeometryError('Expected a Dataset declaring periodic-nodal-2d-v1')
+        try:
+            geometry = cls(data.attrs['Nx'], data.attrs['Ny'], data.attrs['lx'], data.attrs['ly'])
+        except KeyError as exc:
+            raise GeometryError(f'Missing nodal geometry metadata: {exc}') from exc
+        for key, value in geometry._attrs().items():
+            if key not in data.attrs or not _equal(data.attrs[key], value):
+                raise GeometryError(f'Missing or conflicting nodal geometry metadata: {key}')
+        if not {'x', 'y'} <= set(data.coords):
+            raise GeometryError('Nodal geometry requires explicit x and y coordinates')
+        _attach_geometry(data, geometry)
+        return geometry
+
+    @property
+    def dx(self):
+        return self.lx / self.Nx
+
+    @property
+    def dy(self):
+        return self.ly / self.Ny
+
+    @property
+    def x(self):
+        return np.arange(self.Nx, dtype=np.float64) * self.dx
+
+    @property
+    def y(self):
+        return np.arange(self.Ny, dtype=np.float64) * self.dy
+
+    def _attrs(self):
+        return dict(geometry_profile='periodic-nodal-2d-v1', grid_layout='uniform_collocated_nodes',
+                    field_placement='node',
+                    coordinate_units='code_normalized', Nx=self.Nx, Ny=self.Ny, Nz=1,
+                    lx=self.lx, ly=self.ly, dx=self.dx, dy=self.dy, periodic_x=True, periodic_y=True,
+                    boundary_condition='periodic', degenerate_z=True, origin_x=0., origin_y=0.,
+                    sample_offset_x=0., sample_offset_y=0.)
+
+
 def attach_movie_geometry(data, geometry: MovieGeometry):
     """Attach exact x/y centers without reading samples or changing dimension order.
 
@@ -161,6 +220,10 @@ def attach_movie_geometry(data, geometry: MovieGeometry):
     """
     if not isinstance(geometry, MovieGeometry):
         raise GeometryError('Supply an explicit MovieGeometry')
+    return _attach_geometry(data, geometry)
+
+
+def _attach_geometry(data, geometry):
     if not isinstance(data, (xr.DataArray, xr.Dataset)):
         raise GeometryError('Expected an xarray DataArray or Dataset')
     if 'z' in data.dims or 'z' in data.coords:
@@ -193,5 +256,6 @@ def attach_movie_geometry(data, geometry: MovieGeometry):
     if isinstance(result, xr.Dataset):
         for name in result.data_vars:
             result[name].attrs = deepcopy(data[name].attrs)
-            result[name].attrs['init_scheme'] = geometry.init_scheme
+            if isinstance(geometry, MovieGeometry):
+                result[name].attrs['init_scheme'] = geometry.init_scheme
     return result
