@@ -1792,9 +1792,9 @@ and publication-specific flux identity remain scientifically blocked or deferred
 
 ## KGlobal Next / GPU roadmap
 
-`kglobal-analysis` currently targets the validated KGlobal output formats
-documented in this repository. **Support for KGlobal Next is planned but is not
-yet part of the public analysis contract.** The intention is to extend this
+`kglobal-analysis` supports the validated KGlobal output formats documented here
+and two [experimental KGlobal Next snapshot layouts](#experimental-kglobal-next-snapshots).
+The intention is to extend this
 package into a common high-level scientific analysis layer for legacy/current
 KGlobal and KGlobal Next, rather than create a separate, incompatible ecosystem.
 
@@ -1809,7 +1809,7 @@ The intended relationship is:
 ```text
 Legacy / current KGlobal            KGlobal Next
            |                             |
-     existing readers          future validated adapters
+     existing readers          experimental snapshot readers
            |                             |
            +--------------+--------------+
                           v
@@ -1826,8 +1826,8 @@ KGlobal Next should not be constrained by historical file-format quirks.
 
 ### Planned analysis directions
 
-All directions below are **planned/deferred**, not implemented KGlobal Next
-features or a frozen output specification:
+Beyond the experimental snapshot layouts below, these directions remain
+planned or deferred:
 
 - **Native output readers/adapters.** Read KGlobal Next output directly rather
   than require historical binary movie files. A scalable modern output format
@@ -1872,7 +1872,7 @@ not be treated as evidence of scientific equivalence.
 | Reduced legacy diagnostics | Implemented within documented estimator/distribution contracts |
 | xarray / Dask workflows | Implemented with bounded whole-frame reads |
 | Derived particle quantities | Implemented within documented semantic and validation limits |
-| KGlobal Next output reader/adapter | Planned |
+| KGlobal Next output reader/adapter | Experimental single-rank and distributed periodic 2-D snapshots |
 | Native 3-D KGlobal Next scientific analysis | Planned |
 | Multi-species KGlobal Next analysis | Planned |
 | KGlobal Next production file-format contract | Not yet frozen |
@@ -1891,7 +1891,8 @@ periodic 2-D nodal snapshots, including its zero-time MPI preflight variant.
 The snapshot directory must contain `state.json`, `grid.f64` (8 lanes), and
 `products.f64` (130 lanes). Both binary files are little-endian binary64,
 field-major with x fastest, and contain the full owned grid without ghosts.
-This reader rejects distributed, 3-D, nonperiodic, and incompatible layouts.
+This single-rank layout rejects distributed, 3-D, nonperiodic, and incompatible
+snapshots. Use the separate distributed layout below for the audited 33-lane writer.
 
 `layout=` explicitly declares the writer contract. Supply that identity only
 when supported by producer evidence. These native files carry no layout magic,
@@ -1969,3 +1970,16 @@ payload membership in the manifest, and exact file sizes. It does not hash
 all 33 lanes during normal analysis. The raw payload carries no arm or step,
 so a same-size binary substituted at the expected path can only be detected
 by a separate payload checksum verification.
+
+There is no package API for full-file verification. For a complete retained run,
+use the original checksum manifest from a trusted copy. On systems with GNU
+coreutils, run the following from the results directory:
+
+```sh
+cd /path/to/results
+sha256sum --check /path/to/trusted/output_sha256.txt
+```
+
+This reads every listed file in full and fails if a file is missing or its
+digest differs. A manifest regenerated after the files were copied cannot
+establish that the copies match the originals.

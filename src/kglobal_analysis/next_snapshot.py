@@ -104,10 +104,13 @@ def read_next_snapshot(directory: str | Path, *, layout: str,
 
     Supply PERIODIC_NODE_F64_V1 only with evidence of the audited writer
     contract. Optional producer identities come from run receipts. They are
-    independent of per-event checksums, which this reader does not verify.
+    independent of per-event checksums.
 
     For DISTRIBUTED_NODE_F64_33_V1, directory is the run results directory
     containing the manifest and arm directories. Both arm and step are required.
+    The distributed reader verifies metadata checksums, payload membership,
+    and file sizes. It reads only three field lanes and does not verify
+    complete payload checksums.
     """
     if layout not in (PERIODIC_NODE_F64_V1, DISTRIBUTED_NODE_F64_33_V1):
         raise SnapshotLayoutError(f'Unsupported layout {layout!r}')
