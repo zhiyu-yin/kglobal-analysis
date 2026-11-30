@@ -10,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 import xarray as xr
 
-from kglobal_analysis.flux import magnetic_flux_diagnostics
+from kglobal_analysis.flux import magnetic_flux_2d, magnetic_flux_diagnostics
 from kglobal_analysis.geometry import PeriodicNodalGeometry
 from kglobal_analysis.next_snapshot import (
     DISTRIBUTED_NODE_F64_33_V1, SnapshotLayoutError, read_next_snapshot,
@@ -87,7 +87,13 @@ class DistributedSnapshotTests(unittest.TestCase):
     def test_public_flux_across_seams(self):
         ds = self.read()
         geometry = PeriodicNodalGeometry.from_dataset(ds)
-        result = magnetic_flux_diagnostics(ds, geometry=geometry)
+        # Exercise the attrs-dropping arithmetic used by older xarray.
+        with xr.set_options(keep_attrs=False):
+            result = magnetic_flux_diagnostics(ds, geometry=geometry)
+            flux = magnetic_flux_2d(ds, geometry=geometry)
+        for psi in (flux, result.psi):
+            for axis in ('x', 'y'):
+                xr.testing.assert_identical(psi[axis].variable, ds[axis].variable)
         np.testing.assert_allclose(result.residual_magnitude, 0, atol=2e-14)
         expected = self.psi + 2*(ds.y.values-ds.y.values.mean())[None, :] + 3*(ds.x.values-ds.x.values.mean())[:, None]
         np.testing.assert_allclose(result.psi, expected, atol=2e-14)
