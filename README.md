@@ -55,8 +55,10 @@ import does not import Matplotlib or inspect a case.
 
 Particle and fluid populations are distinct. Exact parallel/total thermal
 quantities and firehose require nonrelativistic semantics; exact relativistic
-thermal recovery is unavailable. Verified geometry/psi is periodic 2D
-`initrecon` or `initreconuneven`; synthetic volume decoding does not validate real 3D producers.
+thermal recovery is unavailable. Magnetic flux is verified for periodic 2D
+legacy movie cell centers (`initrecon` or `initreconuneven`) and for the
+two [experimental KGlobal Next nodal layouts](#experimental-kglobal-next-snapshots).
+Synthetic volume decoding does not validate real 3D producers.
 Mean-energy reconstruction, published dN/dW conversion and fitting are unavailable.
 Exact paper-panel reproduction requires the exact data and scientific provenance.
 
@@ -1829,9 +1831,9 @@ KGlobal Next should not be constrained by historical file-format quirks.
 Beyond the experimental snapshot layouts below, these directions remain
 planned or deferred:
 
-- **Native output readers/adapters.** Read KGlobal Next output directly rather
-  than require historical binary movie files. A scalable modern output format
-  remains under evaluation; no production format or backend is committed here.
+- **Broader native output support.** Extend direct reading beyond the two audited
+  snapshot layouts. A scalable production format and backend remain under
+  evaluation.
 - **Shared scientific semantics.** Reuse or extend named physical quantities,
   explicit provenance, time-aware datasets, validated particle moments, normalized
   units, geometry metadata, magnetic diagnostics, and derived quantities where
