@@ -23,9 +23,13 @@ class KGlobalCase:
 
     An explicit relative parameter_file is resolved relative to the case.
     Otherwise prefer 'param', then a unique non-backup 'param_*' file.
+    writer_revision identifies the actual writer for all movie segments in this
+    case. Leave it unset for unknown or mixed writer provenance.
     """
 
-    def __init__(self, directory: str | Path, *, parameter_file: str | Path | None = None):
+    def __init__(self, directory: str | Path, *, parameter_file: str | Path | None = None,
+                 writer_revision: str | None = None):
+        self.writer_revision = writer_revision
         self.directory = Path(directory).expanduser().resolve()
         self.index = scan_case(self.directory)
         if parameter_file is not None:
@@ -71,11 +75,13 @@ class KGlobalCase:
         return read_distribution(self.directory, 'positionpar', species,
                                  position_axis=position_axis, checkpoint=checkpoint)
 
-    def energy_spectrum(self, species: str, *, checkpoint: str) -> "EnergySpectrum":
+    def energy_spectrum(self, species: str, *, checkpoint: str,
+                        reducer_revision: str | None = None) -> "EnergySpectrum":
         """Read one reduced text spectrum; checkpoint identifies a file, not time."""
         from .energy import read_energy_spectrum
 
-        return read_energy_spectrum(self.directory, species, checkpoint=checkpoint)
+        return read_energy_spectrum(self.directory, species, checkpoint=checkpoint,
+                                    reducer_revision=reducer_revision)
 
     def energy_spectrum_suffixes(self, species: str) -> tuple[str, ...]:
         """Discover current reduced spectrum files, separately from movie segments."""
@@ -133,7 +139,7 @@ class KGlobalCase:
         return movie_dataset(self, variables, byteorder=byteorder)
 
     def movie_geometry(self):
-        """Resolve the supported periodic initrecon x/y cell-center geometry."""
+        """Resolve the supported periodic x/y cell-center geometry."""
         from .geometry import MovieGeometry
 
         return MovieGeometry.from_parameters(
