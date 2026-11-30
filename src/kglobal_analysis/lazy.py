@@ -6,6 +6,7 @@ schema or time model. A future region loader can change this adapter's tasks.
 
 from typing import TYPE_CHECKING
 
+from .provenance import epar_attrs
 from .format import VolumeLayout, movie_format
 
 if TYPE_CHECKING:
@@ -41,6 +42,7 @@ def series_to_xarray(series: "MovieSeries") -> "xr.DataArray":
         name=series.variable.storage_name,
         attrs={
             "storage_name": series.variable.storage_name,
+            **epar_attrs(series.variable.storage_name, getattr(series._case, "writer_revision", None)),
             "movie_header": schema.header,
             "encoding": "double_byte",
             "storage_order": "Fortran: x fastest, then y, then z, then frame",

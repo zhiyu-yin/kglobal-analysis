@@ -47,7 +47,7 @@ view = plot_scalar_map(frame.field, horizontal="x", vertical="y",
 ```
 
 This map requires the corresponding matched movies and verified periodic 2D
-`initrecon` geometry. See [Scientific workflows](#scientific-workflows) for the
+`initrecon` or `initreconuneven` geometry. See [Scientific workflows](#scientific-workflows) for the
 quantity catalog and geometry-independent series. Plotting is optional; core
 import does not import Matplotlib or inspect a case.
 
@@ -56,7 +56,7 @@ import does not import Matplotlib or inspect a case.
 Particle and fluid populations are distinct. Exact parallel/total thermal
 quantities and firehose require nonrelativistic semantics; exact relativistic
 thermal recovery is unavailable. Verified geometry/psi is periodic 2D
-`initrecon`; synthetic volume decoding does not validate real 3D producers.
+`initrecon` or `initreconuneven`; synthetic volume decoding does not validate real 3D producers.
 Mean-energy reconstruction, published dN/dW conversion and fitting are unavailable.
 Exact paper-panel reproduction requires the exact data and scientific provenance.
 
@@ -1010,6 +1010,46 @@ actual timestamps, and parameter provenance for future CPU/GPU run comparisons.
 It does not infer a backend, units, staggering, spatial coordinates, or species,
 and does not perform numerical comparisons between runs.
 
+### CPU/Fortran producer provenance
+
+The verified `initreconuneven` configuration uses the same uniform cell-center
+coordinates as `initrecon`. The attached data and flux carry the actual
+`init_scheme`. The relativistic setting in `param_test_dauneven5` permits
+particle density and magnetic flux, while the exact NR thermal and firehose
+operations retain their existing restrictions.
+
+When run records identify the actual writer or reducer, pass its full audited
+revision explicitly. For example, for files independently known to have been
+produced by the CPU/Fortran 1.4.3.5 writer and reducer:
+
+```python
+import kglobal_analysis as kga
+
+revision = "5362eaf54d7b7c71792ca6aa96673b8e334e7bd3"
+case = kga.KGlobalCase("/path/to/run", writer_revision=revision)
+epar = case.movie_dataset(["epar"], byteorder="little").epar.isel(time=0)
+spectrum = case.energy_spectrum("electron", checkpoint="016", reducer_revision=revision)
+print(epar.attrs["epar_definition"], epar.attrs["writer_revision"])
+print(spectrum.energy_definition, spectrum.to_xarray().attrs["reducer_revision"])
+```
+
+`writer_revision` describes all movie segments in this case. Leave it unset if
+the writer is unknown or mixed. `reducer_revision` applies to one spectrum read,
+because a separate reducer may have run on an older simulation dump. The reader
+records the revision as caller-supplied evidence. Omitted or unrecognized
+revisions yield `unknown`. Filenames, suffixes, and the standard header do not
+identify either executable.
+
+The audited older writer stored `eparmovie`, with an additional hyperviscosity
+term. The later writer stores `epar`. For the audited newer reducer, the
+guiding-center kinetic energy includes the added nonrelativistic
+`0.5*m*|v_E|^2` term, where `v_E` is the interpolated drift estimate from the
+dump. The resulting K controls both logarithmic bin assignment and the `1/K`
+contribution before producer normalization. Older audited reducers omit the
+drift term. These labels describe definitions and preserve the stored values.
+They do not certify reducer initialization or convert the estimator to counts
+or `dN/dW`.
+
 ## Legacy reduced energy spectra
 
 ```python
@@ -1511,8 +1551,8 @@ remain deferred.
 
 Geometry is separate from `MovieFormat`, binary decoding, particle semantics,
 and plotting. `case.movie_geometry()` resolves the explicitly supported
-`kglobal-initrecon-periodic-2d-v1` profile from the standard movie configuration,
-`init_scheme initrecon`, `boundary_condition periodic`, local/decomposition
+profile from the standard movie configuration, `init_scheme initrecon` or
+`init_scheme initreconuneven`, `boundary_condition periodic`, local/decomposition
 dimensions, and positive finite literal `lx`, `ly`, `lz`. Missing, conflicting,
 unknown or expression-valued geometry fails; no CPP expressions are evaluated.
 This declares the supported producer contract, not certification of an unknown

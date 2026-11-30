@@ -6,6 +6,7 @@ import math
 import re
 from typing import TYPE_CHECKING
 
+from .provenance import energy_definition
 from .reduced import EnergyStorageSpec, energy_storage, scan_reduced_products
 
 if TYPE_CHECKING:
@@ -87,6 +88,11 @@ class EnergySpectrum:
     Emin: float
     Emax: float
     edges: tuple[float, ...]
+    reducer_revision: str | None = None
+
+    @property
+    def energy_definition(self) -> str:
+        return energy_definition(self.reducer_revision)
 
     @property
     def bin_count(self) -> int:
@@ -146,11 +152,16 @@ class EnergySpectrum:
                 'normalization': 'Producer applies bin-width normalization; reader preserves stored values unchanged',
                 'energy_coordinate': '200 logarithmic intervals from logged limits; geometric centers are Python-derived plotting coordinates',
                 'physical_time': 'unavailable; checkpoint suffix is an identifier',
+                'energy_definition': self.energy_definition,
+                **({'reducer_revision': self.reducer_revision,
+                    'reducer_revision_evidence': 'caller supplied'}
+                   if self.reducer_revision is not None else {}),
             },
         )
 
 
-def read_energy_spectrum(directory: Path, species: str, *, checkpoint: str) -> EnergySpectrum:
+def read_energy_spectrum(directory: Path, species: str, *, checkpoint: str,
+                         reducer_revision: str | None = None) -> EnergySpectrum:
     spec = energy_storage(species)
     if not isinstance(checkpoint, str) or re.fullmatch(r'[0-9]+', checkpoint) is None:
         raise ValueError('checkpoint must be a numeric suffix string, preserving its spelling')
@@ -170,4 +181,4 @@ def read_energy_spectrum(directory: Path, species: str, *, checkpoint: str) -> E
     if any(not lower < upper for lower, upper in zip(edges, edges[1:])):
         raise EnergyMetadataError('Energy limits cannot represent 200 distinct float64 intervals')
     return EnergySpectrum(ENERGY_QUANTITY, species, spec.storage_name, checkpoint,
-                          source, log, values, low, high, edges)
+                          source, log, values, low, high, edges, reducer_revision)

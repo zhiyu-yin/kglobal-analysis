@@ -3,6 +3,7 @@
 from typing import TYPE_CHECKING
 import math
 
+from .provenance import epar_attrs
 from .format import movie_format
 from .times import TimeMetadataError, read_movie_times, validate_movie_times
 
@@ -104,6 +105,7 @@ class MovieSegment:
             name=self.variable.storage_name,
             attrs={
                 "storage_name": self.variable.storage_name,
+                **epar_attrs(self.variable.storage_name, getattr(self._case, "writer_revision", None)),
                 "movie_header": schema.header,
                 "encoding": "double_byte",
                 "source_segment": self.suffix,

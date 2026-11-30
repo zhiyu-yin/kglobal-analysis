@@ -16,6 +16,10 @@ class GeometryError(ValueError):
 
 
 PROFILE = 'kglobal-initrecon-periodic-2d-v1'
+_PROFILES = {
+    'initrecon': PROFILE,
+    'initreconuneven': 'kglobal-initreconuneven-periodic-2d-v1',
+}
 
 
 def _literal(definitions, name):
@@ -39,7 +43,7 @@ def _equal(left, right):
 
 @dataclass(frozen=True)
 class MovieGeometry:
-    """Declared current initrecon geometry, not executable certification.
+    """Declared periodic cell-centered geometry, not executable certification.
 
     Direct construction explicitly declares this profile for synthetic/external
     data. Case resolution checks the parsed producer metadata. Nz/lz are storage
@@ -59,9 +63,10 @@ class MovieGeometry:
     sample_offset_x: float = .5
     sample_offset_y: float = .5
     parameter_source: str = 'explicit declaration'
+    init_scheme: str = 'initrecon'
 
     def __post_init__(self):
-        if self.geometry_profile != PROFILE:
+        if self.init_scheme not in _PROFILES or self.geometry_profile != _PROFILES[self.init_scheme]:
             raise GeometryError('Unsupported geometry profile')
         for name in ('Nx', 'Ny', 'Nz'):
             value = getattr(self, name)
@@ -101,8 +106,9 @@ class MovieGeometry:
         for name in ('double_byte', 'four_byte'):
             if (name in d) != getattr(parameters, name):
                 raise GeometryError(f'Conflicting {name}')
-        if d.get('init_scheme') != 'initrecon':
-            raise GeometryError('Only the declared current initrecon profile is supported')
+        scheme = d.get('init_scheme')
+        if scheme not in _PROFILES:
+            raise GeometryError('Only initrecon and initreconuneven profiles are supported')
         if d.get('boundary_condition') != 'periodic':
             raise GeometryError('Explicit boundary_condition periodic is required')
         for name in ('nx', 'ny', 'nz', 'pex', 'pey', 'pez'):
@@ -113,6 +119,7 @@ class MovieGeometry:
                 raise GeometryError(f'Missing or conflicting positive integer {name}')
         return cls(parameters.Nx, parameters.Ny, parameters.Nz,
                    *(_literal(d, name) for name in ('lx', 'ly', 'lz')),
+                   geometry_profile=_PROFILES[scheme], init_scheme=scheme,
                    parameter_source=parameter_source)
 
     @property
@@ -140,7 +147,7 @@ class MovieGeometry:
                     grid_layout='uniform_collocated_cell_center', dx=self.dx, dy=self.dy,
                     lx=self.lx, ly=self.ly, lz=self.lz, Nx=self.Nx, Ny=self.Ny, Nz=self.Nz,
                     periodic_x=True, periodic_y=True, degenerate_z=True,
-                    init_scheme='initrecon', boundary_condition='periodic',
+                    init_scheme=self.init_scheme, boundary_condition='periodic',
                     origin_x=0., origin_y=0., sample_offset_x=.5, sample_offset_y=.5,
                     geometry_provenance=self.parameter_source)
 
@@ -186,4 +193,5 @@ def attach_movie_geometry(data, geometry: MovieGeometry):
     if isinstance(result, xr.Dataset):
         for name in result.data_vars:
             result[name].attrs = deepcopy(data[name].attrs)
+            result[name].attrs['init_scheme'] = geometry.init_scheme
     return result
