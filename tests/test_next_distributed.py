@@ -13,7 +13,7 @@ import xarray as xr
 from kglobal_analysis.flux import magnetic_flux_2d, magnetic_flux_diagnostics
 from kglobal_analysis.geometry import PeriodicNodalGeometry
 from kglobal_analysis.next_snapshot import (
-    DISTRIBUTED_NODE_F64_33_V1, SnapshotLayoutError, read_next_snapshot,
+    DISTRIBUTED_NODE_F64_33_V1, PERIODIC_NODE_F64_V1, SnapshotLayoutError, read_next_snapshot,
 )
 
 INVENTORY = ('Bx By Bz fluid_n fluid_vx fluid_vy fluid_vz Pi Pc nc N hot_proton_n '
@@ -135,3 +135,10 @@ class DistributedSnapshotTests(unittest.TestCase):
         tile.rename(self.root/'removed')
         with self.assertRaisesRegex(SnapshotLayoutError, 'missing .*rank-3'):
             self.read()
+
+    def test_layout_requires_the_corresponding_directory_metadata(self):
+        with self.assertRaisesRegex(SnapshotLayoutError, 'single-rank layout requires state.json'):
+            read_next_snapshot(self.root, layout=PERIODIC_NODE_F64_V1)
+        with self.assertRaisesRegex(SnapshotLayoutError, 'distributed layout requires output_sha256.txt'):
+            read_next_snapshot(self.arm/'rank-0', layout=DISTRIBUTED_NODE_F64_33_V1,
+                               arm='candidate', step=3)

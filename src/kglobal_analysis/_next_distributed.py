@@ -32,6 +32,10 @@ def _manifest(root):
             if name in entries or not re.fullmatch('[0-9a-f]{64}', digest):
                 raise ValueError('duplicate path or invalid digest')
             entries[name] = digest
+    except FileNotFoundError as exc:
+        raise SnapshotLayoutError(
+            f'The distributed layout requires output_sha256.txt in the run results directory: {root}'
+        ) from exc
     except (OSError, ValueError) as exc:
         raise SnapshotLayoutError(f'Invalid run output_sha256.txt: {exc}') from exc
     return entries

@@ -25,6 +25,10 @@ class SnapshotLayoutError(ValueError):
 def _state(path):
     try:
         state = json.loads(path.read_text(encoding='utf-8'))
+    except FileNotFoundError as exc:
+        raise SnapshotLayoutError(
+            f'The single-rank layout requires state.json in the snapshot directory: {path.parent}'
+        ) from exc
     except (ValueError, UnicodeError) as exc:
         raise SnapshotLayoutError('Invalid snapshot state.json') from exc
     if not isinstance(state, dict):
