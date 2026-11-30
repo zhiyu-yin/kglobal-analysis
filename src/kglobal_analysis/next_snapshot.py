@@ -13,6 +13,7 @@ from .geometry import GeometryError, PeriodicNodalGeometry
 
 # Caller attests to the writer contract. The native files have no layout magic.
 PERIODIC_NODE_F64_V1 = 'kglobal-next-periodic-node-f64-v1'
+DISTRIBUTED_NODE_F64_33_V1 = 'kglobal-next-distributed-node-f64-33-v1'
 _EVOLVED_CENTERING = 'periodic nodes; i-fastest field-major'
 _PREFLIGHT_CENTERING = 'periodic nodes, field-major i-fastest'
 
@@ -95,6 +96,7 @@ def _read_lane(stream, name, lane, nx, ny):
 
 
 def read_next_snapshot(directory: str | Path, *, layout: str,
+                       arm: str | None = None, step: int | None = None,
                        source_manifest_sha256: str | None = None,
                        executable_sha256: str | None = None,
                        producer_git_revision: str | None = None) -> xr.Dataset:
@@ -103,9 +105,12 @@ def read_next_snapshot(directory: str | Path, *, layout: str,
     Supply PERIODIC_NODE_F64_V1 only with evidence of the audited writer
     contract. Optional producer identities come from run receipts. They are
     independent of per-event checksums, which this reader does not verify.
+
+    For DISTRIBUTED_NODE_F64_33_V1, directory is the run results directory
+    containing the manifest and arm directories. Both arm and step are required.
     """
-    if layout != PERIODIC_NODE_F64_V1:
-        raise SnapshotLayoutError(f'Unsupported layout {layout!r}; expected {PERIODIC_NODE_F64_V1!r}')
+    if layout not in (PERIODIC_NODE_F64_V1, DISTRIBUTED_NODE_F64_33_V1):
+        raise SnapshotLayoutError(f'Unsupported layout {layout!r}')
     producer = {}
     for key, value, pattern in (
         ('source_manifest_sha256', source_manifest_sha256, r'[\da-fA-F]{64}'),
@@ -119,6 +124,12 @@ def read_next_snapshot(directory: str | Path, *, layout: str,
     producer.setdefault('producer_git_revision', 'unknown')
 
     directory = Path(directory)
+    if layout == DISTRIBUTED_NODE_F64_33_V1:
+        from ._next_distributed import read_distributed
+
+        return read_distributed(directory, arm, step, producer)
+    if arm is not None or step is not None:
+        raise SnapshotLayoutError('arm and step are only used for a distributed run directory')
     state = _state(directory / 'state.json')
     geometry, schema = _validate_state(state)
     nx, ny = geometry.Nx, geometry.Ny
@@ -152,9 +163,13 @@ def read_next_snapshot(directory: str | Path, *, layout: str,
     for source, target in (('case', 'run_arm'), ('revision', 'state_revision')):
         if source in state:
             attrs[target] = state[source]
+    return _nodal_dataset(fields, geometry, attrs, state['time'], state['step'])
+
+
+def _nodal_dataset(fields, geometry, attrs, time, step):
     return xr.Dataset(fields, coords={
         'x': ('x', geometry.x, {'units': 'code_normalized', 'location': 'node'}),
         'y': ('y', geometry.y, {'units': 'code_normalized', 'location': 'node'}),
-        'time': ((), float(state['time']), {'units': 'code_normalized'}),
-        'accepted_step': state['step'],
+        'time': ((), float(time), {'units': 'code_normalized'}),
+        'accepted_step': step,
     }, attrs=attrs)

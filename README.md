@@ -1928,3 +1928,44 @@ as coordinates. The plotted total is the zero-mean periodic solution plus
 nonperiodic with a nonzero mean field. `magnetic_flux_diagnostics` differentiates
 only the periodic part, then adds the mean field analytically to compute
 reconstructed B and the residual.
+
+### Distributed 33-lane snapshots
+
+For the audited distributed CUDA comparison writer, pass the **run results
+directory**, an arm (`baseline` or `candidate`), and an accepted step:
+
+```python
+from kglobal_analysis.next_snapshot import DISTRIBUTED_NODE_F64_33_V1, read_next_snapshot
+from kglobal_analysis.geometry import PeriodicNodalGeometry
+from kglobal_analysis.flux import magnetic_flux_2d
+from kglobal_analysis.plotting import plot_scalar_map
+
+ds = read_next_snapshot("path/to/results", layout=DISTRIBUTED_NODE_F64_33_V1,
+                        arm="candidate", step=105)
+psi = magnetic_flux_2d(ds, geometry=PeriodicNodalGeometry.from_dataset(ds))
+plot_scalar_map(ds.proton_particle_density, horizontal="x", vertical="y",
+                contours=psi).figure.savefig("proton-density-flux.png")
+```
+
+This separate layout supports the comparison writer's periodic 2-D nodal
+domain with lengths `(2π, π, 1)` in code units. It requires
+`configuration.json`, `schema.json`, and `output_sha256.txt` at the results
+root. Each rank in the selected arm needs `state-STEP.txt`, `state-STEP.bin`,
+`identity.txt`, and `accepted.csv`. The reader verifies metadata hashes and
+uses the recorded global offsets and owned shapes, checked against the run's
+MPI decomposition, to establish exactly one owner per node. The original
+binary files contain 33 little-endian binary64 lanes with x fastest and no
+ghosts. Only lanes 0 (Bx), 1 (By), and 11 (CIC-deposited proton particle
+number density) are decoded. Lane 28 (native `J_z`) can be used for independent
+validation of the assembled field against the writer's centered curl.
+
+Step and physical time come from the sidecars and accepted ledgers. Older
+sidecars omit the state revision, which the reader reports as unrecorded.
+Producer digests and Git identity can be supplied from verified run records.
+The layout declaration is separate from those identities.
+
+Keep each original run directory intact. The reader verifies metadata,
+payload membership in the manifest, and exact file sizes. It does not hash
+all 33 lanes during normal analysis. The raw payload carries no arm or step,
+so a same-size binary substituted at the expected path can only be detected
+by a separate payload checksum verification.
