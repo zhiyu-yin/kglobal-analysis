@@ -8,10 +8,10 @@ Python package is **kglobal_analysis**, conventionally imported as **kga**.
 ## Install and quick start
 
 Use Python 3.10 or later in your preferred environment; conda is not required.
-Install from a local checkout (these commands do not assume PyPI publication):
+Install from a local checkout to use the APIs documented here:
 
 ```sh
-git clone https://github.com/liyingerya/kglobal-analysis.git
+git clone https://github.com/zhiyu-yin/kglobal-analysis.git
 cd kglobal-analysis
 python -m pip install -e .
 # Optional plotting support:
@@ -27,7 +27,7 @@ import kglobal_analysis as kga
 print(kga.__version__)
 ```
 
-Installed packages report their distribution version (currently `0.1.0`). An
+Installed packages report their distribution version. An
 uninstalled source checkout without metadata reports `0+unknown`, not a release.
 
 Start with a semantic quantity rather than a historical storage filename:
