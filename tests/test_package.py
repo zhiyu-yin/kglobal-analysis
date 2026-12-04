@@ -92,7 +92,7 @@ assert 'matplotlib' not in sys.modules
 
     def test_wheel_privacy_guard(self):
         base = [f'kglobal_analysis/{n}.py' for n in ('__init__', 'case', 'derived', 'geometry', 'flux', 'workflows', 'movie')]
-        base += ['kglobal_analysis-0.1.0.dist-info/'+n for n in ('METADATA', 'WHEEL', 'RECORD')]
+        base += ['kglobal_analysis-7.8.9.dist-info/'+n for n in ('METADATA', 'WHEEL', 'RECORD')]
         bad = ['notes/a.md', 'upstream/a.py', 'legacy/a.py', 'validation-data/a', 'worktrees/a',
                'kglobal_analysis/movie.bx.005', 'kglobal_analysis/p3d-001',
                'kglobal_analysis/private.data', 'kglobal_analysis/__pycache__/a.pyc',
@@ -122,7 +122,7 @@ assert 'matplotlib' not in sys.modules
             for extra in (None, 'notes/private.md', 'src/kglobal_analysis/movie.bx.005'):
                 with tarfile.open(path, 'w:gz') as archive:
                     for name in base + ([extra] if extra else []):
-                        info = tarfile.TarInfo('kglobal_analysis-0.1.0/'+name)
+                        info = tarfile.TarInfo('kglobal_analysis-7.8.9/'+name)
                         archive.addfile(info, io.BytesIO(b''))
                 if extra:
                     with self.assertRaises(AssertionError):
